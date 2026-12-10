@@ -23,6 +23,9 @@ open -e mac/starship/.config/starship.toml
 | --- | --- |
 | `dot` 找不到 | 先用 `cd ~/dotfiles`。初始化完成后新开终端，再用 `dotcheck` 检查链接。 |
 | Brewfile 有软件没装上 | 用 `brew bundle check --no-upgrade --verbose --file="$HOME/dotfiles/Brewfile"` 看缺项，再用 `brew bundle --file="$HOME/dotfiles/Brewfile"` 补装。 |
+| `/opt/homebrew` 报 `Permission denied` / `not writable` | 常见于非全新抹盘或迁移过的 Mac。运行 `sudo chown -R "$(whoami)":admin /opt/homebrew && chmod -R u+w /opt/homebrew` 归还权限后重试。 |
+| Cask 升级报 `/Users/旧用户名/... is not there` | 旧账号在 Caskroom 留下的元数据导致。运行 `rm -rf /opt/homebrew/Caskroom/<包名> && brew install --cask <包名>` 重装即可。 |
+| 第 4 步 `curl` 连 GitHub 超时或代理连不上 | 用 `scutil --proxy` 查本机代理端口，配好 `export https_proxy=http://127.0.0.1:端口 http_proxy=http://127.0.0.1:端口`（使用 TUN 模式则 `unset https_proxy http_proxy all_proxy`）后重试。 |
 | Stow 提示文件冲突 | 运行 `stow -n -v -d ~/dotfiles/mac -t ~ zsh starship snapzy` 预览冲突。先对比并备份目标文件，再重新链接对应的包。初始化前已有的普通 Zsh 配置可在同目录的 `.bak-日期-时间` 文件里找回。 |
 | 项目需要 Java 21 | 用 `/usr/libexec/java_home -V` 查已有 JDK。装好 21 后新开登录终端，`.zprofile` 会设置 `JAVA_HOME`。 |
 | Git 报 `git-lfs: command not found` | 运行 `brew install git-lfs`，用 `git lfs version` 确认。 |

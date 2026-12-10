@@ -19,6 +19,12 @@ if ! command -v brew >/dev/null; then
   fi
 fi
 
+if [[ -d /opt/homebrew ]] && { [[ ! -w /opt/homebrew ]] || [[ -d /opt/homebrew/Cellar && ! -w /opt/homebrew/Cellar ]] || [[ -d /opt/homebrew/Library && ! -w /opt/homebrew/Library ]]; }; then
+  echo "    检测到 /opt/homebrew 权限不属于当前用户 $(whoami)，正在修复(可能需要输入密码)..."
+  sudo chown -R "$(whoami)":admin /opt/homebrew
+  chmod -R u+w /opt/homebrew
+fi
+
 echo "==> 2. 信任 Brewfile 用到的第三方 tap"
 # 第三方 tap 默认不受信任,会导致里面的软件(如 ghost-complete)被静默忽略
 sed -nE 's/^tap "([^"]+)".*/\1/p' "$DIR/Brewfile" | while read -r t; do
@@ -34,7 +40,10 @@ fi
 
 echo "==> 4. 安装 oh-my-zsh(如未安装)"
 if [[ ! -d "$HOME/.oh-my-zsh" ]]; then
-  installer=$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)
+  if ! installer=$(curl -fsSL --connect-timeout 10 --max-time 30 https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh); then
+    echo "    无法连接 GitHub 下载 oh-my-zsh。请先确认代理可用(可用 scutil --proxy 查看端口，再 export https_proxy=http://127.0.0.1:端口)后重试。" >&2
+    exit 1
+  fi
   KEEP_ZSHRC=yes sh -c "$installer" "" --unattended
 fi
 
@@ -71,10 +80,8 @@ backup_if_real_file() {
 backup_if_real_file .zshrc
 backup_if_real_file .zprofile
 backup_if_real_file .aliases
-if [ -e "$HOME/.config/starship.toml" ] && [ ! -L "$HOME/.config/starship.toml" ]; then
-  echo "    备份挡路文件 .config/starship.toml"
-  mv "$HOME/.config/starship.toml" "$HOME/.config/starship.toml.bak-$TS"
-fi
+backup_if_real_file .config/starship.toml
+backup_if_real_file .config/snapzy/config.toml
 
 cd "$DIR/mac"
 stow -t ~ zsh starship snapzy
@@ -83,4 +90,4 @@ if [[ $bundle_ok == false ]]; then
   echo "配置已链接，软件安装不完整。请重试 brew bundle --file=\"$DIR/Brewfile\"" >&2
   exit 1
 fi
-echo "✅ 完成!重启终端即可。"
+echo "✅ 完成!重启终端(以及 Snapzy)即可生效。"
