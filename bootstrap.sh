@@ -19,11 +19,13 @@ if ! command -v brew >/dev/null; then
   fi
 fi
 
-if [[ -d /opt/homebrew ]] && { [[ ! -w /opt/homebrew ]] || [[ -d /opt/homebrew/Cellar && ! -w /opt/homebrew/Cellar ]] || [[ -d /opt/homebrew/Library && ! -w /opt/homebrew/Library ]]; }; then
-  echo "    检测到 /opt/homebrew 权限不属于当前用户 $(whoami)，正在修复(可能需要输入密码)..."
-  sudo chown -R "$(whoami)":admin /opt/homebrew
-  chmod -R u+w /opt/homebrew
-fi
+brew_prefix=$(brew --prefix)
+for dir in "$brew_prefix" "$brew_prefix/Cellar" "$brew_prefix/Library"; do
+  if [[ -d "$dir" && ! -w "$dir" ]]; then
+    echo "无法写入 ${dir}。请运行 brew doctor，核对该目录的权限后重试。" >&2
+    exit 1
+  fi
+done
 
 echo "==> 2. 信任 Brewfile 用到的第三方 tap"
 # 第三方 tap 默认不受信任,会导致里面的软件(如 ghost-complete)被静默忽略
@@ -72,7 +74,13 @@ command -v stow >/dev/null || brew install stow
 TS="$(date +%Y%m%d-%H%M%S)"
 backup_if_real_file() {
   local f="$HOME/$1"
-  if [ -e "$f" ] && [ ! -L "$f" ]; then
+  # Stow 可能链接整个父目录，不能透过链接移动仓库原件。
+  local parent="${f%/*}"
+  while [[ "$parent" != "$HOME" ]]; do
+    [[ ! -L "$parent" ]] || return 0
+    parent="${parent%/*}"
+  done
+  if [[ -f "$f" && ! -L "$f" ]]; then
     echo "    备份挡路文件 $1 -> $1.bak-$TS"
     mv "$f" "$f.bak-$TS"
   fi
@@ -80,6 +88,8 @@ backup_if_real_file() {
 backup_if_real_file .zshrc
 backup_if_real_file .zprofile
 backup_if_real_file .aliases
+backup_if_real_file .proxyrc
+backup_if_real_file .dotfiles-helpers
 backup_if_real_file .config/starship.toml
 backup_if_real_file .config/snapzy/config.toml
 

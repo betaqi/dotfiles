@@ -4,9 +4,30 @@ export DOTFILES="$HOME/dotfiles"
 
 alias dot='cd "$DOTFILES"'
 alias dots='git -C "$DOTFILES" status -s'
+alias dotpull='git -C "$DOTFILES" pull --ff-only'
+
+# Git 推送的是整段提交历史，不能只靠 commit --only 限制推送范围。
+_dotfiles_prepare_snapshot() {
+  local other
+  git -C "$DOTFILES" pull --ff-only || return 1
+  other=$(git -C "$DOTFILES" log -1 --full-history --format='%h %s' '@{upstream}..HEAD' -- . ":(exclude)$1") || return 1
+  if [[ -n $other ]]; then
+    print -u2 "已暂停。还有涉及 $1 以外文件的未推送提交：$other。请先核对并单独推送。"
+    return 1
+  fi
+}
+
+_dotfiles_push_snapshot() {
+  local branch target
+  branch=$(git -C "$DOTFILES" symbolic-ref HEAD) || return 1
+  target=$(git -C "$DOTFILES" for-each-ref --format='%(upstream:remotename) %(upstream:remoteref)' "$branch") || return 1
+  [[ $target == *' refs/heads/'* ]] || return 1
+  git -C "$DOTFILES" push "${target%% *}" "HEAD:${target#* }"
+}
 
 # 一键提交推送
 sync-dotfiles() {
+  git -C "$DOTFILES" pull --ff-only || return 1
   git -C "$DOTFILES" add -A || return 1
   if ! git -C "$DOTFILES" diff --cached --quiet; then
     git -C "$DOTFILES" commit -m "${1:-update dotfiles}" || return 1
@@ -15,7 +36,12 @@ sync-dotfiles() {
 }
 
 sync-brewfile() (
-  local git_dir snapshot
+  local git_dir snapshot reply
+  _dotfiles_prepare_snapshot Brewfile || return 1
+  git -C "$DOTFILES" diff --quiet HEAD -- Brewfile && git -C "$DOTFILES" diff --cached --quiet -- Brewfile || {
+    print -u2 "Brewfile 有本机改动，请先核对并保存，再重新生成。"
+    return 1
+  }
   git_dir=$(git -C "$DOTFILES" rev-parse --absolute-git-dir) || return 1
   snapshot=$(mktemp "$git_dir/Brewfile.XXXXXXXX") || return 1
   trap '/bin/rm -f "$snapshot" "$snapshot.filtered"' EXIT
@@ -37,25 +63,29 @@ sync-brewfile() (
       END { if (!has_ghost) print "brew \"stanmarek/tap/ghost-complete\"" }
     ' "$snapshot"
   } > "$snapshot.filtered" || return 1
-  /bin/mv -f "$snapshot.filtered" "$DOTFILES/Brewfile" || return 1
-
-  git -C "$DOTFILES" add -- Brewfile || return 1
-  if ! git -C "$DOTFILES" diff --cached --quiet -- Brewfile; then
+  if ! cmp -s "$DOTFILES/Brewfile" "$snapshot.filtered"; then
+    git --no-pager diff --no-index -- "$DOTFILES/Brewfile" "$snapshot.filtered" || [[ $? == 1 ]] || return 1
+    print -nu2 "用以上清单替换 Brewfile 并推送？[y/N] "
+    read -r reply && [[ $reply == [yY] ]] || { print -u2 "已取消，保留原清单。"; return 1; }
+    /bin/mv -f "$snapshot.filtered" "$DOTFILES/Brewfile" || return 1
+    git -C "$DOTFILES" add -- Brewfile || return 1
     git -C "$DOTFILES" commit --only -m "chore: 更新 Brewfile" -- Brewfile || return 1
   fi
-  git -C "$DOTFILES" push
+  _dotfiles_push_snapshot
 )
 
 sync-skills() {
+  local git_dir
+  _dotfiles_prepare_snapshot skills/ || return 1
+  git_dir=$(git -C "$DOTFILES" rev-parse --absolute-git-dir) || return 1
   bash "$DOTFILES/backup-skills.sh" || return 1
   git -C "$DOTFILES" add -A -- skills/ || return 1
   if ! git -C "$DOTFILES" diff --cached --quiet -- skills/; then
     git -C "$DOTFILES" commit --only -m "chore: 更新 skills 备份" -- skills/ || return 1
   fi
-  git -C "$DOTFILES" push
+  _dotfiles_push_snapshot || return 1
+  git -C "$DOTFILES" rev-parse HEAD:skills > "$git_dir/dotfiles-skills-tree"
 }
-
-alias dotpull='git -C "$DOTFILES" pull'
 
 track-config() {
   local pkg="$1" target="${2/#\~/$HOME}"
@@ -98,10 +128,12 @@ track-config() {
 }
 
 dotcheck() {
-  local f
-  for f in .zshrc .zprofile .aliases .config/starship.toml .config/snapzy; do
-    if [ -L "$HOME/$f" ]; then echo "✅ 软链接   $f"
-    elif [ -e "$HOME/$f" ]; then echo "⚠️  普通文件 $f"
+  local item f
+  for item in zsh/.zshrc zsh/.zprofile zsh/.aliases zsh/.proxyrc zsh/.dotfiles-helpers \
+              starship/.config/starship.toml snapzy/.config/snapzy/config.toml; do
+    f=${item#*/}
+    if [[ "$HOME/$f" -ef "$DOTFILES/mac/$item" ]]; then echo "✅ 已链接   $f"
+    elif [[ -e "$HOME/$f" || -L "$HOME/$f" ]]; then echo "⚠️  未链接到仓库 $f"
     else echo "➖ 不存在   $f"; fi
   done
 }

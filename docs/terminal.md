@@ -14,7 +14,7 @@ open -e mac/starship/.config/starship.toml
 保存后按回车就能看到新样式。输入 `dots` 查看仓库改动，`git diff -- mac/starship/.config/starship.toml` 查看这个文件改了什么。`sync-dotfiles "调整终端样式"` 会提交并推送整个仓库的改动。如果只想提交这个已跟踪的文件，在仓库里运行 `git commit --only -m "调整终端样式" -- mac/starship/.config/starship.toml`，再运行 `git push`。
 
 - **加一个工具的配置。** 例如 `track-config nvim ~/.config/nvim`，它会把现有配置移入仓库并建立链接。确认工具能读到配置后，把包名加进 `bootstrap.sh` 末尾的 `stow -t ~` 命令，新机安装时也会链接它。[Mac 初始化脚本](../bootstrap.sh)
-- **更新装机清单。** 等这台电脑的软件装齐后运行 `sync-brewfile`。它根据本机软件更新并推送 Brewfile，保留 Ghost Complete 和对应的软件源，跳过 Karabiner 和 VS Code 扩展。[Brewfile](../Brewfile)
+- **更新装机清单。** 运行 `sync-brewfile` 查看差异。`-` 是会从清单移除的内容，`+` 是会写入的内容。输入 `y` 才替换并推送，回车取消。生成时保留 Ghost Complete 和对应的软件源，跳过 Karabiner 和 VS Code 扩展。已有手动编辑时先处理 [Brewfile](../Brewfile) 的本地改动。
 - **查环境变量和代理。** Zsh 插件写在 `.zshrc`，登录时加载的 Homebrew 和 Java 路径写在 `.zprofile`。代理端口用 `PROXY_PORT`，可用 `proxy-state` 查看。改完新开终端。[Zsh 配置](../mac/zsh/.zshrc) · [登录配置](../mac/zsh/.zprofile) · [代理配置](../mac/zsh/.proxyrc)
 
 ## Mac 安装排错
@@ -23,7 +23,7 @@ open -e mac/starship/.config/starship.toml
 | --- | --- |
 | `dot` 找不到 | 先用 `cd ~/dotfiles`。初始化完成后新开终端，再用 `dotcheck` 检查链接。 |
 | Brewfile 有软件没装上 | 用 `brew bundle check --no-upgrade --verbose --file="$HOME/dotfiles/Brewfile"` 看缺项，再用 `brew bundle --file="$HOME/dotfiles/Brewfile"` 补装。 |
-| `/opt/homebrew` 报 `Permission denied` / `not writable` | 常见于非全新抹盘或迁移过的 Mac。运行 `sudo chown -R "$(whoami)":admin /opt/homebrew && chmod -R u+w /opt/homebrew` 归还权限后重试。 |
+| Homebrew 报 `Permission denied` / `not writable` | 运行 `brew doctor`，用 `ls -ld` 查看报错目录的所有者和权限。确认当前用户应该有写入权限后，只处理报错目录，再运行 `bash bootstrap.sh`。 |
 | Cask 升级报 `/Users/旧用户名/... is not there` | 旧账号在 Caskroom 留下的元数据导致。运行 `rm -rf /opt/homebrew/Caskroom/<包名> && brew install --cask <包名>` 重装即可。 |
 | 第 4 步 `curl` 连 GitHub 超时或代理连不上 | 用 `scutil --proxy` 查本机代理端口，配好 `export https_proxy=http://127.0.0.1:端口 http_proxy=http://127.0.0.1:端口`（使用 TUN 模式则 `unset https_proxy http_proxy all_proxy`）后重试。 |
 | Stow 提示文件冲突 | 运行 `stow -n -v -d ~/dotfiles/mac -t ~ zsh starship snapzy` 预览冲突。先对比并备份目标文件，再重新链接对应的包。初始化前已有的普通 Zsh 配置可在同目录的 `.bak-日期-时间` 文件里找回。 |

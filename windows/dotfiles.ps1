@@ -10,6 +10,7 @@ function dotpull {
 function sync-dotfiles {
     param([string]$Message = "update dotfiles")
 
+    dotpull
     $repo = Split-Path -Parent $PSScriptRoot
     git -C $repo add -A
     if ($LASTEXITCODE -ne 0) { throw "Could not stage dotfiles." }
@@ -28,12 +29,30 @@ function pull-skills {
 
     $ErrorActionPreference = "Stop"
     $repo = Split-Path -Parent $PSScriptRoot
-    $beforePull = git -C $repo rev-parse HEAD
-    if ($LASTEXITCODE -ne 0) { throw "Could not read the current dotfiles commit." }
+    $gitDir = git -C $repo rev-parse --absolute-git-dir
+    if ($LASTEXITCODE -ne 0) { throw "Could not locate the dotfiles Git directory." }
+    $marker = Join-Path $gitDir "dotfiles-windows-skills-head"
     dotpull
-    # Show upstream removals for manual cleanup; Windows-only files stay in place.
-    git -C $repo diff --no-renames --diff-filter=D --name-status $beforePull HEAD -- skills/cc-switch skills/agents
-    if ($LASTEXITCODE -ne 0) { throw "Could not compare skill snapshots." }
+    $current = git -C $repo rev-parse HEAD
+    if ($LASTEXITCODE -ne 0) { throw "Could not read the current dotfiles commit." }
+    # A separate dotpull must not consume deletion notices.
+    if (Test-Path -LiteralPath $marker) {
+        $previous = Get-Content -LiteralPath $marker -TotalCount 1
+        git -C $repo diff --no-renames --diff-filter=D --name-status $previous $current -- skills/cc-switch skills/agents
+        if ($LASTEXITCODE -ne 0) { throw "Could not compare skill snapshots." }
+    } else {
+        # On upgrade, report only historical removals that still exist locally.
+        $removed = git -C $repo -c core.quotePath=false log --format= --name-only --no-renames --diff-filter=D -- skills/cc-switch skills/agents
+        if ($LASTEXITCODE -ne 0) { throw "Could not read skill history." }
+        foreach ($file in ($removed | Sort-Object -Unique)) {
+            if ($file -match '^skills/(cc-switch|agents)/(.+)$') {
+                $localFile = Join-Path $HOME ".$($Matches[1])/skills/$($Matches[2])"
+                if ((Test-Path -LiteralPath $localFile) -and -not (Test-Path -LiteralPath (Join-Path $repo $file))) {
+                    "D`t$file"
+                }
+            }
+        }
+    }
 
     $backup = Join-Path $repo "skills"
     foreach ($group in "cc-switch", "agents") {
@@ -50,4 +69,5 @@ function pull-skills {
     if ($IncludeLockfile -or -not (Test-Path -LiteralPath $lock)) {
         Copy-Item -LiteralPath (Join-Path $backup "agents-lock.json") -Destination $lock -Force
     }
+    Set-Content -LiteralPath $marker -Value $current -Encoding Ascii
 }

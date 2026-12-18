@@ -10,7 +10,12 @@
 sync-skills
 ```
 
-`sync-skills` 先做本地备份，有变化就只提交 `skills/`，最后推送当前分支。如果上一次推送因网络中断，恢复后再运行一次即可。
+`sync-skills` 会先自动拉取配置更新，无需提前运行 `dotpull`。拉取成功后，它会备份本机安装目录，有变化就只提交 `skills/`，最后推送当前分支。网络不通或分支无法快进时，会在备份前停止。
+
+**看到「确认以本机安装目录为准」时，直接回车会保留仓库里的版本。** 只有确定要用本机内容覆盖备份时，才输入 `y`。以下检查也适用于只做本地备份的 `backup-skills`。
+
+- 首次运行或仓库里的备份自上次核对后发生变化时，会比较本机和仓库。有差异会列出将要改动的文件，`*deleting` 表示将从备份删除。之前用 `dotpull` 或 `sync-dotfiles` 拉过更新也会检查。如果想保留另一台电脑的更新，先取消，再对照[本机安装目录](#在新-mac-恢复)合并文件、卸载不再需要的 skill，最后重试。
+- CC Switch 和 Agents 分开计算。一个目录一次减少至少 5 个顶层 skill，或删除原有数量的一半及以上，会列出名称请你确认。原来有技能的目录变空时会直接停止，先检查安装路径，必要时从仓库恢复。
 
 想先检查再推送，可以运行 `backup-skills` 和 `dots`，确认后再用 `sync-skills`。新开终端会自动加载这个函数，当前窗口也可以运行 `source ~/.dotfiles-helpers`。
 
@@ -78,7 +83,7 @@ pull-skills
 ```
 
 - 它先用 Git 快进拉取仓库，再把 `skills/cc-switch` 和 `skills/agents` 分别复制到 `$HOME\.cc-switch\skills` 和 `$HOME\.agents\skills`。同名文件会更新，Windows 独有的文件会保留。
-- 本次拉取中删除的路径会以 `D` 列出，方便对照清理旧文件。要卸载整个 skill，就在对应管理工具里操作。
+- `D` 表示仓库中已删除的路径。命令按上次成功复制的版本比较，即使中间运行过 `dotpull` 或 `sync-dotfiles` 也会提示。首次使用新版时会检查历史上删除、本机仍保留的文件。复制失败可以直接重试。需要卸载整个 skill 时，在对应管理工具里操作。
 - 首次缺少通用安装清单时会复制一份，已有的清单默认保留。如果 Windows 的通用 skills 全部跟随 Mac，使用 `pull-skills -IncludeLockfile` 一起更新清单。
 
 打开 CC Switch，在「Skills → 存储与同步」选「CC Switch 目录」和「自动」。**新加的 skill** 用「添加 Skill → 导入本机已有」，再选在哪个应用启用。**已经启用的 skill** 更新后，点「立即重新同步」。[CC Switch 同步说明](https://github.com/farion1231/cc-switch/blob/v4.0.6/docs/user-manual/zh/3-extensions/3.3-skills.md#存储与同步)
